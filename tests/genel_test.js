@@ -41,7 +41,7 @@ function startServer() {
 async function main() {
   const srv = await startServer();
   const BASE = "http://127.0.0.1:" + srv.address().port + "/";
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.HESAP_TEST_BROWSER ? { executablePath: process.env.HESAP_TEST_BROWSER } : {});
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", locale: "tr-TR" });
   const googleHits = [];
   await ctx.route("**/js/config.js", r => r.fulfill({ contentType: "text/javascript",
@@ -250,7 +250,34 @@ async function main() {
       await p.click('#sheet [data-act="saveReminder"]'); await W(700);
       const rems = await p.evaluate(() => HesapDebug.state().reminders.length);
       eq(rems, 1, "hatırlatma eklendi");
-    } else ok(true, "hatırlatma butonu yok (atlandı)");
+      await p.click('#view-home [data-act="newReminder"]');
+      await p.click('#sheet [data-remtype="receive"]');
+      await p.fill('#rem-amount', '125');
+      await p.fill('#rem-note', 'Vade Testi');
+      await p.fill('#rem-date', '2027-01-15');
+      await p.click('#sheet [data-act="saveReminder"]');
+      const target=p.locator('#view-home [data-act="remOpen"]').filter({hasText:'Vade Testi'});
+      await target.waitFor();
+      const before=await heroText();
+      const existing=await p.evaluate(() => HesapDebug.state().reminders.find(x=>x.note==='Vade Testi').id);
+      await p.evaluate(() => { window._calendarTest=[]; HesapCalendar.onReminderSaved = r => window._calendarTest.push({id:r.id,date:r.date}); });
+      await target.click();
+      await p.click('#rem-reschedule');
+      await p.fill('#rem-date','2027-01-22');
+      await p.click('#sheet [data-act="saveReminder"]');
+      await p.waitForFunction(() => window._calendarTest.length===1);
+      eq(await p.evaluate(() => window._calendarTest[0]),{id:existing,date:'2027-01-22'},'Tarih ayni takvim kaydina aktarilir');
+      eq(await heroText(),before,'Vade degisikligi bakiyeye dokunmaz');
+      await openApp();
+      const moved=await p.evaluate(() => HesapDebug.state().reminders.find(x=>x.note==='Vade Testi'));
+      ok(moved.id===existing && moved.date==='2027-01-22' && !moved.done,'Ayni hatirlatma yeni tarihle IndexedDB icinde kalir');
+      await target.click();
+      await p.click('#rem-post');
+      await p.waitForFunction(() => HesapDebug.state().transactions.some(t=>t.note==='Vade Testi'));
+      const tx=await p.evaluate(() => HesapDebug.state().transactions.filter(x=>x.note==='Vade Testi').map(x=>[x.type,x.amount]));
+      eq(tx,[['income',12500]],'Tahsilat 125 TL gelir olarak bir kere eklenir');
+      ok((await heroText()).includes('375,00'),'Tahsilattan sonra toplam bakiye 375 TL');
+    } else ok(false, "Hatirlatma butonu bulunamadi");
 
     console.log("\n# 12. Güvenlik");
     eq(googleHits, [], "testte Google'a (Drive/Takvim) hiç istek gitmedi");

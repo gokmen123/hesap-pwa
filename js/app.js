@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "0.4.0";
+  var APP_VERSION = "0.4.1";
 
   /* ================= İKONLAR (yerleşik SVG kümesi) ================= */
   var ICONS = {
@@ -554,7 +554,7 @@
       var cat = r.categoryId ? catById(r.categoryId) : null;
       var over = reminderIsOverdue(r);
       var typ = r.type === "receive" ? "Ödeme al" : "Ödeme yap";
-      var when = over ? "Gecikti · " + Fmt.fullDate(r.date) : Fmt.fullDate(r.date);
+      var when = (over ? "Gecikti · " : (r.date === Fmt.todayYMD() ? "Bugün · " : "")) + Fmt.fullDate(r.date);
       if (r.repeat === "monthly") when += " · her ay";
       var badge = "";
       if (r.groupId && r.installmentCount) {
@@ -1653,7 +1653,7 @@
     return null;
   }
 
-  function openReminderSheet(id) {
+  function openReminderSheet(id, focusDate) {
     var r = id ? remById(id) : null;
     remForm = r
       ? { id: r.id, type: r.type === "receive" ? "receive" : "pay", amount: r.amount, categoryId: r.categoryId || null, date: r.date, repeat: r.repeat || "", note: r.note || "", taksit: false, taksitCount: 3, groupId: r.groupId || null, groupEdit: false }
@@ -1661,7 +1661,7 @@
     renderReminderSheet();
     openSheet();
     setTimeout(function () {
-      var inp = $("#rem-amount");
+      var inp = $(focusDate ? "#rem-date" : "#rem-amount");
       if (inp) inp.focus();
     }, 320);
   }
@@ -2238,6 +2238,7 @@
       '<div class="sheet-scroll rem-action-btns">' +
         '<button class="save-btn" id="rem-post" data-act="remPost" data-id="' + esc(r.id) + '">' + esc(payLabel) + "</button>" +
         '<button class="ghost-btn strong" id="rem-done" data-act="remDone" data-id="' + esc(r.id) + '">Tamamlandı (işlemeden)</button>' +
+        '<button class="ghost-btn" id="rem-reschedule" data-act="remReschedule" data-id="' + esc(r.id) + '">Tarihi değiştir</button>' +
         (r.groupId ? '<button class="ghost-btn" id="rem-edit-plan" data-act="editTaksit" data-id="' + esc(r.id) + '">Taksit planını düzenle</button>' : '') +
         '<button class="ghost-btn" id="rem-cancel" data-act="cancel">Vazgeç</button>' +
       "</div>";
@@ -2287,7 +2288,7 @@
   }
   function reminderCalUid(r) { return "hesap-rem-" + r.id + "@hesap"; }
   function reminderCalTitle(r) {
-    var title = (r.type === "receive" ? "Ödeme al" : "Ödeme yap") + ": " + Fmt.money(r.amount) + " TL";
+    var title = (r.type === "receive" ? "Alınacak ödeme" : "Yapılacak ödeme") + ": " + Fmt.money(r.amount) + " TL";
     var cat = r.categoryId ? catById(r.categoryId) : null;
     if (cat) title += " (" + cat.name + ")";
     if (r.note) title += " — " + r.note;
@@ -2831,6 +2832,7 @@
       if (act === "saveReminder") { saveReminder(); return; }
       if (act === "remOpen") { ev.preventDefault(); openReminderActionSheet(t.getAttribute("data-id")); return; }
       if (act === "remPost") { ev.preventDefault(); finishReminder(t.getAttribute("data-id") || S.remActionId, true); return; }
+      if (act === "remReschedule") { ev.preventDefault(); openReminderSheet(t.getAttribute("data-id"), true); return; }
       if (act === "remDone") { ev.preventDefault(); finishReminder(t.getAttribute("data-id") || S.remActionId, false); return; }
       if (act === "remsIcsAll") { ev.preventDefault(); ev.stopPropagation(); addAllRemindersToCalendar(); return; }
       if (act === "remIcs") { ev.preventDefault(); ev.stopPropagation(); addReminderToCalendar(t.getAttribute("data-id")); return; }
